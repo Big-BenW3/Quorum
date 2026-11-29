@@ -147,7 +147,8 @@ describe("ballot privacy boundary", () => {
     const issued = await verifyVoter({ slug: f.election.voterSlug, values: { email: "a@x.test" }, deviceId: null });
     await submitBallot({ slug: f.election.voterSlug, credential: issued.credential, selections: pick(f, f.alice.id), deviceId: null });
 
-    const cols = async (table: string) => (await db.$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("${table}")`)).map((c) => c.name.toLowerCase());
+    const cols = async (table: string) =>
+      (await db.$queryRawUnsafe<{ name: string }[]>(`select column_name as name from information_schema.columns where table_name = '${table}'`)).map((c) => c.name.toLowerCase());
     for (const t of ["Ballot", "BallotSelection"]) {
       const names = await cols(t);
       for (const bad of ["voter", "eligible", "attendance", "credential", "token", "user", "createdat", "time", "at"]) {

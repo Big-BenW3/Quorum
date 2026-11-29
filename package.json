@@ -2,7 +2,7 @@
   "name": "quorum",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-tenant self-service election platform (Next.js, Prisma, SQLite now / Postgres-ready).",
+  "description": "Multi-tenant self-service election platform (Next.js, Prisma, PostgreSQL/Neon).",
   "engines": {
     "node": ">=22"
   },
@@ -18,17 +18,15 @@
     "db:generate": "prisma generate",
     "db:migrate": "node scripts/migrate.mjs",
     "db:reset": "node scripts/migrate.mjs --reset",
-    "db:seed": "tsx --conditions=react-server scripts/seed.ts",
-    "db:sql": "node scripts/offline/generate-sqlite-sql.mjs"
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
     "@aws-sdk/s3-request-presigner": "^3.1164.0",
-    "@prisma/adapter-better-sqlite3": "^7.10.1",
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@upstash/qstash": "^2.12.1",
     "better-auth": "^1.7.18",
-    "better-sqlite3": "^12.6.0",
     "clsx": "^2.1.1",
     "geist": "^1.9.2",
     "lucide-react": "^1.70.0",
@@ -41,12 +39,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.6",
     "@types/papaparse": "^5.5.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "better-sqlite3": "^12.6.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",

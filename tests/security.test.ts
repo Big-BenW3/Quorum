@@ -30,24 +30,26 @@ describe("tenant isolation (IDOR)", () => {
     await makeOrg(outsider); // she owns a different organization
 
     const eid = f.election.id;
-    const attempts: Record<string, Promise<unknown>> = {
-      election: loadElection(outsider, eid),
-      results: getAdminResults(outsider, eid),
-      analytics: getAdminAnalytics(outsider, eid),
-      turnout: getTurnout(outsider, eid),
-      rollCall: rollCall(outsider, eid, { page: 1 }),
-      report: buildReport(outsider, eid, "csv"),
-      imports: listImports(outsider, eid),
-      manualImport: createManualImport(outsider, eid, { csv: "email\nx@x.test" }),
-      candidateUpdate: updateCandidate(outsider, f.alice.id, { name: "Hacked" }),
-      candidateAdd: addCandidate(outsider, f.position.id, { name: "Mallory" }),
-      positionRemove: removePosition(outsider, f.position.id),
-      transition: transitionElection(outsider, eid, "close"),
-      requireOrg: requireOrganization(outsider.id, f.org.id),
-      requirePosition: requirePosition(outsider.id, f.position.id),
-      requireCandidate: requireCandidate(outsider.id, f.alice.id),
+    // Normalise at creation: handlers attach immediately, so a fast rejection can never surface
+    // as an unhandled rejection between here and the assertions below.
+    const attempts: Record<string, Promise<string | undefined>> = {
+      election: code(loadElection(outsider, eid)),
+      results: code(getAdminResults(outsider, eid)),
+      analytics: code(getAdminAnalytics(outsider, eid)),
+      turnout: code(getTurnout(outsider, eid)),
+      rollCall: code(rollCall(outsider, eid, { page: 1 })),
+      report: code(buildReport(outsider, eid, "csv")),
+      imports: code(listImports(outsider, eid)),
+      manualImport: code(createManualImport(outsider, eid, { csv: "email\nx@x.test" })),
+      candidateUpdate: code(updateCandidate(outsider, f.alice.id, { name: "Hacked" })),
+      candidateAdd: code(addCandidate(outsider, f.position.id, { name: "Mallory" })),
+      positionRemove: code(removePosition(outsider, f.position.id)),
+      transition: code(transitionElection(outsider, eid, "close")),
+      requireOrg: code(requireOrganization(outsider.id, f.org.id)),
+      requirePosition: code(requirePosition(outsider.id, f.position.id)),
+      requireCandidate: code(requireCandidate(outsider.id, f.alice.id)),
     };
-    for (const [name, p] of Object.entries(attempts)) expect(await code(p), name).toBe("NOT_FOUND");
+    for (const [name, p] of Object.entries(attempts)) expect(await p, name).toBe("NOT_FOUND");
     // Nothing changed.
     expect((await db.candidate.findUniqueOrThrow({ where: { id: f.alice.id } })).name).toBe("Alice");
     expect((await db.election.findUniqueOrThrow({ where: { id: eid } })).status).toBe("OPEN");
@@ -81,8 +83,9 @@ describe("database guards", () => {
     await submitBallot({ slug: f.election.voterSlug, credential: i.credential, selections: [{ positionId: f.position.id, candidateIds: [f.alice.id] }], deviceId: null });
     for (const sql of [
       `UPDATE "AuditEvent" SET action = 'x'`, `DELETE FROM "AuditEvent"`,
-      `UPDATE "Ballot" SET electionId = 'x'`, `DELETE FROM "Ballot"`,
-      `UPDATE "BallotSelection" SET candidateId = NULL`, `DELETE FROM "BallotSelection"`,
+      // PostgreSQL folds unquoted identifiers to lower case; the columns are camelCase.
+      `UPDATE "Ballot" SET "electionId" = 'x'`, `DELETE FROM "Ballot"`,
+      `UPDATE "BallotSelection" SET "candidateId" = NULL`, `DELETE FROM "BallotSelection"`,
     ]) {
       await expect(db.$executeRawUnsafe(sql), sql).rejects.toThrow(/append-only/i);
     }

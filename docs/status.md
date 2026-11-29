@@ -22,7 +22,7 @@
 
 | Item | Why |
 | --- | --- |
-| PostgreSQL / Neon wiring | The code and schema are portable and the switch is documented step by step, but the runtime is wired to SQLite as requested. Not run against a live Postgres |
+| Non-owner application role on PostgreSQL | The append-only role grants (docs/deployment.md) are written but not applied; the owner role currently used by `DATABASE_URL` sidesteps them |
 | Live S3/R2, QStash, OCR and Resend integrations | Adapters are written and unit-tested where possible; none were exercised against live services |
 | Multi-factor authentication | Better Auth supports it; not enabled in this build |
 | Real-time updates | Bounded polling is used; the `Realtime` adapter is the plug-in point for a managed provider |
@@ -47,5 +47,5 @@
 1. Run `npm install`, `npm run setup`, `npm run db:migrate`, `npm run db:seed`, `npm run dev`, and click through it.
 2. Run the migration drift check in [deployment.md](deployment.md#3-build-and-migrate).
 3. Read [threat-model.md](threat-model.md) and decide whether your community's elections fit within it.
-4. When ready for Neon, follow [deployment.md](deployment.md#switching-from-sqlite-to-neon-postgresql) on a branch and run
-   the post-deploy checklist, including a load test.
+4. For production, create the non-owner application role in [deployment.md](deployment.md#append-only-guards-on-postgresql),
+   then run the post-deploy checklist, including a load test.

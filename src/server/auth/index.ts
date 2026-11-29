@@ -20,7 +20,7 @@ function build() {
     baseURL: e.APP_URL,
     secret: e.BETTER_AUTH_SECRET,
     trustedOrigins: origins,
-    database: prismaAdapter(db, { provider: e.DATABASE_URL.startsWith("file:") ? "sqlite" : "postgresql" }),
+    database: prismaAdapter(db, { provider: "postgresql" }),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,

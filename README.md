@@ -3,9 +3,9 @@
 A multi-tenant, self-service election platform. Organizations create elections, import a voter list, share a
 private voting link, watch live turnout, and publish results and analytics when the vote has ended.
 
-Built with Next.js (App Router), TypeScript, Prisma, Zod, Better Auth, and Tailwind. Runs on a local SQLite file
-today and is written to move to Neon (PostgreSQL) without changing application code. Deploys to Vercel with no
-Redis and no long-running server.
+Built with Next.js (App Router), TypeScript, Prisma, Zod, Better Auth, and Tailwind. Runs on PostgreSQL (Neon or
+any postgres) for both development and production; the schema, migrations and all correctness-critical writes are
+the same on every provider. Deploys to Vercel with no Redis and no long-running server.
 
 > **Not certified for regulated elections.** Quorum is built for clubs, societies, student bodies, co-ops and
 > similar communities where an administrator is trusted to run a fair vote. It is not a verifiable voting system.
@@ -15,18 +15,18 @@ Redis and no long-running server.
 ## Quick start
 
 ```bash
-npm install        # also runs `prisma generate` (needs network access to Prisma's binary host the first time)
-npm run setup        # writes .env.local with fresh random secrets (never overwrites)
-npm run db:migrate   # creates .data/dev.db from prisma/migrations
-npm run db:seed      # optional demo data: a user, an organization, four elections
-npm run dev          # http://localhost:3000
+npm install             # also runs `prisma generate`
+npm run setup           # writes .env.local with fresh random secrets (never overwrites)
+#   edit .env.local: put your postgres connection strings in DATABASE_URL, DIRECT_URL and TEST_DATABASE_URL
+npm run db:migrate      # applies prisma/migrations to the database (DIRECT_URL preferred)
+npm run db:seed         # optional demo data: a user, an organization, four elections
+npm run dev             # http://localhost:3000
 ```
 
 Demo sign-in after seeding: `demo@example.org` / `quorum-demo-1234` (the seed script refuses to run in production).
-`npm run db:reset && npm run db:seed` starts over.
+To start over, drop and recreate the database (a Neon branch makes this cheap), then `npm run db:seed`.
 
-Requires Node 22 or newer. SQLite uses `better-sqlite3`, which downloads a prebuilt binary on install; if that is blocked
-in your environment you need a C++ toolchain so it can compile.
+Requires Node 22 or newer.
 
 ### Checks
 
@@ -57,7 +57,7 @@ Every screen exists in light and dark, on mobile and desktop. See [docs/design-s
 
 ```
 prisma/                 schema, migrations, Postgres append-only SQL
-scripts/                setup-env, migrate, seed, offline SQL generator
+scripts/                setup-env, migrate, seed
 src/app/                pages and Route Handlers (49 handlers under /api)
 src/components/         UI kit, charts, results/analytics views, voter flow
 src/server/             everything that touches data or secrets (import "server-only")
@@ -66,7 +66,7 @@ src/server/             everything that touches data or secrets (import "server-
   crypto/keys.ts        HKDF / HMAC / AES-GCM helpers, node:crypto only
   http.ts               the one wrapper every Route Handler uses
 src/proxy.ts            per-request nonce Content-Security-Policy
-tests/                  vitest: domain + HTTP-handler level, real SQLite
+tests/                  vitest: domain + HTTP-handler level, real PostgreSQL (one throw-away database per file)
 docs/                   see below
 ```
 
@@ -79,7 +79,7 @@ docs/                   see below
 | [docs/roster-ingestion.md](docs/roster-ingestion.md) | How a voter list becomes an eligibility roster |
 | [docs/threat-model.md](docs/threat-model.md) | What is protected, from whom, and what is not |
 | [docs/data-and-retention.md](docs/data-and-retention.md) | What is stored, in what form, for how long |
-| [docs/deployment.md](docs/deployment.md) | Vercel + Neon + S3 + QStash setup, the SQLite → Postgres switch |
+| [docs/deployment.md](docs/deployment.md) | Vercel + Neon + S3 + QStash setup, connection strings and roles |
 | [docs/design-system.md](docs/design-system.md) | Tokens, chart palette and its validation, motion, accessibility |
 | [docs/status.md](docs/status.md) | What is finished, what is not, and which accounts you need |
 | `.env.example` | Every setting, with safe defaults |
@@ -98,12 +98,13 @@ docs/                   see below
 
 The short version; the honest long version is in [docs/threat-model.md](docs/threat-model.md).
 
-- Concurrency tests run against SQLite (a single synchronous writer). They prove the ordering of the checks, not
-  behavior under real PostgreSQL contention. Run a load test against Neon before a large election.
-- The Postgres path (adapter swap, append-only grants, pooled vs direct URL) is written but has not been exercised
-  against a live database in this build. QStash, S3 and the OCR adapter were not exercised against live services.
-- The migration SQL was generated offline. Verify it on a networked machine:
-  `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code`.
+- Concurrency tests run against real PostgreSQL, but as unit tests (sequential, not under real contention). Run a
+  load test against your expected peak before a large election.
+- The pooled-versus-direct connection split and the append-only role grants need a one-time setup on your provider
+  (see docs/deployment.md). QStash, S3, the mail and OCR adapters have not been exercised against live services.
+- The migrations were generated from the schema with Prisma against the live database, and the drift check
+  (`npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code`) passes;
+  re-run it after any schema change.
 - Open-access elections allow one ballot per browser cookie. That is a speed bump, not one-person-one-vote.
 - The roll call shows who voted. If that is too revealing for your community, do not share it.
 - Password reset and email verification need a mail provider (`MAIL_DRIVER=resend`).

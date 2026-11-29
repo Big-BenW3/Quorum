@@ -12,8 +12,8 @@ const securityHeaders = [
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // Native / generated modules must not be bundled.
-  serverExternalPackages: ["better-sqlite3", "@prisma/adapter-better-sqlite3"],
+  // `pg` is loaded through the @prisma/adapter-pg driver adapter at runtime; it is external to the bundle.
+  serverExternalPackages: ["pg"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

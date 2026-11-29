@@ -1,15 +1,15 @@
 # Deployment
 
-Two modes: local development on SQLite (works today, nothing to sign up for), and production on Vercel with Neon
-(PostgreSQL), an S3-compatible bucket, and optional QStash, Resend and OCR. The Postgres path is written and
-documented here but has **not been run against a live database in this build**; follow the verification steps at the end.
+One database engine: PostgreSQL, locally and in production (Neon or any PostgreSQL). The Vercel deployment adds an
+S3-compatible bucket, plus optional QStash, Resend, a domain and OCR. The SQLite → PostgreSQL switch described in
+this file's earlier revision is complete in this build; what remains for a new environment is documented below.
 
 ## Services
 
 | Concern | Local development | Production |
 | --- | --- | --- |
 | Hosting | `next dev` | Vercel (serverless functions, no long-running process) |
-| Database | SQLite file `.data/dev.db` | Neon PostgreSQL (or any PostgreSQL) |
+| Database | Neon PostgreSQL (or any PostgreSQL) | Neon PostgreSQL (or any PostgreSQL) |
 | Object storage | Local directory, signed URLs | S3-compatible bucket (AWS S3, Cloudflare R2, Supabase Storage S3, MinIO), private |
 | Background jobs | Inline | QStash (optional; required for PDF/Word/image rosters) |
 | Rate limiting | Database counters | Database counters (no Redis required) |
@@ -25,61 +25,59 @@ npm run setup && npm run db:migrate && npm run db:seed && npm run dev
 ```
 
 `npm run setup` writes `.env.local` (mode 600) with freshly generated secrets and never overwrites an existing file.
-The database lives under `.data/` and is git-ignored. `npm run db:reset` deletes and recreates it.
+Fill in your connection strings:
 
-Local mode cannot run in production: the app refuses SQLite, local-disk storage and the in-memory limiter unless you
-explicitly opt in (`ALLOW_SQLITE_IN_PRODUCTION`, `ALLOW_LOCAL_STORAGE_IN_PRODUCTION`), which only makes sense on a
-single long-lived machine with a persistent disk.
+| Variable | Use |
+| --- | --- |
+| `DATABASE_URL` | Pooled PostgreSQL connection the app uses |
+| `DIRECT_URL` | Non-pooled connection, `prisma migrate` only (preferred by `prisma.config.ts`) |
+| `TEST_DATABASE_URL` | Maintenance connection the test suite uses to create/drop one throw-away database per test file |
+| `SHADOW_DATABASE_URL` | Maintenance connection `prisma migrate diff --from-migrations` replays into (defaults to `DIRECT_URL`; must name a *different* database than the main one) |
 
-## Switching from SQLite to Neon (PostgreSQL)
+`npm run db:migrate` applies `prisma/migrations` (including the append-only triggers). Local mode still refuses
+local-disk storage and the in-memory rate limiter in production unless you explicitly opt in
+(`ALLOW_LOCAL_STORAGE_IN_PRODUCTION`), which only makes sense on a single long-lived machine with a persistent disk.
+
+## The SQLite → PostgreSQL switch (done, kept as a record)
 
 The schema is portable on purpose (no native column types, no scalar lists, no `@map`), and every correctness-critical
-write is an atomic conditional `UPDATE` plus a unique constraint, which behave the same on both engines. The switch is
-four small source edits and a fresh migration baseline. Do it on a branch and run the checks at the end.
+write is an atomic conditional `UPDATE` plus a unique constraint, which behave the same on both engines. The switch was
+four source edits and a fresh migration baseline, all applied on the `postgres-neon` branch and merged:
 
-1. **Install the Postgres driver adapter.**
-   ```bash
-   npm install @prisma/adapter-pg
-   ```
-2. **Change the provider** in `prisma/schema.prisma`:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-   }
-   ```
-3. **Swap the adapter** in `src/server/db.ts`:
-   ```ts
-   import { PrismaPg } from "@prisma/adapter-pg";
+1. `npm install @prisma/adapter-pg` (the `pg` driver adapter).
+2. `prisma/schema.prisma`: `provider = "postgresql"`.
+3. `src/server/db.ts`: `new PrismaPg({ connectionString: url })` replaces the better-sqlite3 branch; the SQLite
+   adapter and `better-sqlite3` moved to devDependencies, the `serverExternalPackages` entries were removed, and
+   Better Auth's provider is now fixed to `"postgresql"`.
+4. `prisma/migrations` was regenerated against the live database (`migrate dev --name init`), and a second migration
+   carries the trigger section of `prisma/postgres/append-only.sql`.
+5. `tests/helpers/setup.ts` now creates one throw-away PostgreSQL database per test file and applies the real
+   migrations into it (`TEST_DATABASE_URL`).
 
-   function create(): PrismaClient {
-     const url = env().DATABASE_URL;
-     return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }), log: ["warn", "error"] });
-   }
-   ```
-   (Delete the SQLite branch and the `@prisma/adapter-better-sqlite3` import. Better Auth's provider is already chosen
-   from the URL: `file:` is SQLite, anything else is PostgreSQL.)
-4. **Regenerate the migration baseline.** The checked-in SQL is SQLite-specific.
-   ```bash
-   rm -rf prisma/migrations
-   # against an empty scratch Postgres database (a local container or a Neon branch):
-   DATABASE_URL="postgresql://…" npx prisma migrate dev --name init
-   DATABASE_URL="postgresql://…" npx prisma migrate dev --create-only --name append_only_guards
-   ```
-   Paste the **trigger** section of `prisma/postgres/append-only.sql` into the second migration's `migration.sql`.
-5. **Keep SQLite for tests, if you like.** The test suite builds a throw-away SQLite file from `prisma/migrations`,
-   so after step 4 it needs its own SQLite migration copy or an adapted `tests/helpers/setup.ts`. Move
-   `better-sqlite3` to `devDependencies`, and remove `@prisma/adapter-better-sqlite3` and the
-   `serverExternalPackages` entries once nothing at runtime uses them.
+Verification that came out green: `prisma migrate diff --from-migrations … --to-schema …` (no drift), the full test
+suite against real PostgreSQL, typecheck, build, and the end-to-end flow against the live database.
 
-### Connection strings on Neon
+### Connection strings on Neon — use the DIRECT endpoint
 
 | Variable | Value | Used for |
 | --- | --- | --- |
-| `DATABASE_URL` | The **pooled** connection string (host contains `-pooler`) | The running app. Serverless functions open many short connections; the pooler absorbs them |
-| `DIRECT_URL` | The **direct** connection string | `prisma migrate deploy` only. `prisma.config.ts` prefers it when set. Migrations and advisory locks do not work through a transaction pooler |
+| `DATABASE_URL` | The **direct** connection string | The running app |
+| `DIRECT_URL` | The **direct** connection string | `prisma migrate deploy` only (`prisma.config.ts` prefers it when set) |
 
-Use a **non-owner role** for `DATABASE_URL` (see below) and the owner role for `DIRECT_URL`. Always include
-`?sslmode=require`.
+**Verified against live Neon: the app must use the direct (session) endpoint.** The domain layer opens
+**29 interactive transactions** (`db.$transaction(async (tx) => …)` — one per unit of work), and a
+transaction-mode pooler (the Neon `-pooler` endpoint) cannot carry an interactive transaction: the
+request hangs indefinitely instead of failing. This was reproduced with the seed script. If you later
+remove the interactive transactions, the pooled endpoint becomes usable and the table above changes.
+
+Serverless note: Prisma keeps its own pool per function instance, so each instance opens a handful of
+connections to the direct endpoint; watch `max_connections` (Neon free tier is small) under load and
+load-test before a large election. Migrations and advisory locks never run through a transaction pooler
+anyway, which is why `DIRECT_URL` exists.
+
+Use a **non-owner role** for the app (see the grants below) and the owner role for migrations. Always
+include `?sslmode=require`. Also specify the port explicitly (`:5432`): the Prisma `pg` driver adapter
+does not default a missing port and fails with `DatabaseNotReachable` without it.
 
 ### Append-only guards on PostgreSQL
 
@@ -209,7 +207,6 @@ virtual-hosted-style signed URLs).
 
 ## What this build could not verify
 
-- Running against a live PostgreSQL or Neon, including the pooled connection and the role grants.
 - Live S3/R2 presigned `PUT`s from a browser (CORS), QStash deliveries, an OCR endpoint, and Resend.
-- That the offline-generated SQLite migration matches what Prisma would generate (run the `migrate diff` command above).
-- Vercel build and runtime behavior; the app was built with `next build` in a sandbox and exercised with `next dev`.
+- The non-owner application role grants (the append-only role step below) — run them and check item 9 of the checklist.
+- Vercel build and runtime behavior; the app was built with `next build` locally and exercised with `next dev`.

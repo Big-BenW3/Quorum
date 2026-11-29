@@ -15,8 +15,11 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/helpers/setup.ts"],
+    globalSetup: ["tests/global-setup.ts"],
     pool: "forks", // one process (and one temporary database) per test file
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // Stopping the embedded PostgreSQL (globalSetup teardown) can take a while on Windows.
+    teardownTimeout: 60_000,
   },
 });

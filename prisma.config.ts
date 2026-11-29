@@ -6,6 +6,10 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: { path: "prisma/migrations" },
   datasource: {
-    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "file:./.data/dev.db",
+    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
+    // Only for `prisma migrate diff --from-migrations`, which replays the migrations into a
+    // throw-away database: set SHADOW_DATABASE_URL to a connection Prisma can CREATE DATABASE on
+    // that is NOT the main database. Left unset, no shadow is configured (deploy/dev don't use one).
+    ...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } : {}),
   },
 });

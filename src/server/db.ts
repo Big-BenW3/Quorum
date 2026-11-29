@@ -1,17 +1,17 @@
 import "server-only";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { env, isProduction } from "@/server/env";
 import { configError } from "@/server/errors";
 
 /**
- * Database access. SQLite (better-sqlite3 driver adapter) for local development.
+ * Database access. PostgreSQL (Neon or any PostgreSQL) through the `pg` driver adapter.
  *
- * Moving to Neon / any Postgres: see docs/deployment.md. In short, change `provider` in
- * prisma/schema.prisma, regenerate the baseline migration, install `@prisma/adapter-pg`, and swap the
- * adapter below for `new PrismaPg({ connectionString })`. No domain code changes: every
- * correctness-critical write is an atomic conditional UPDATE plus a unique constraint, which behaves
- * identically on both engines.
+ * DATABASE_URL should be the POOLED connection (serverless-friendly); DIRECT_URL (non-pooled)
+ * is only used by `prisma migrate` — see prisma.config.ts and docs/deployment.md.
+ *
+ * SQLite (the previous local-only wiring, `file:` URLs) is gone; the append-only guards are
+ * triggers that ship with the Postgres migrations (prisma/postgres/append-only.sql).
  */
 
 export type Db = PrismaClient;
@@ -22,11 +22,14 @@ const g = globalThis as unknown as { __quorumPrisma?: PrismaClient };
 
 function create(): PrismaClient {
   const url = env().DATABASE_URL;
-  if (url.startsWith("file:")) {
-    if (isProduction() && !env().ALLOW_SQLITE_IN_PRODUCTION) throw configError("SQLite is disabled in production.");
-    return new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }), log: ["warn", "error"] });
+  if (!/^postgres(ql)?:\/\//.test(url)) {
+    throw configError(
+      isProduction()
+        ? "DATABASE_URL must be a postgresql:// connection string in production."
+        : "Only PostgreSQL is wired into this build. Set DATABASE_URL to a postgresql:// connection (see .env.local / docs/deployment.md).",
+    );
   }
-  throw configError("Only SQLite is wired into this build. Follow docs/deployment.md to enable Postgres.");
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }), log: ["warn", "error"] });
 }
 
 export const db: Db = new Proxy({} as PrismaClient, {
@@ -45,9 +48,14 @@ export function isUniqueViolation(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
-/** SQLite reports lock contention as SQLITE_BUSY surfaced through P1008/P2034; treat as retryable. */
+/**
+ * PostgreSQL reports transaction/deadlock conflicts as P2034 (and serialization failures as
+ * P40001); both are safe to retry by the callers' compare-and-swap loops.
+ */
 export function isRetryable(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && (e.code === "P2034" || e.code === "P1008");
+  if (e instanceof Prisma.PrismaClientKnownRequestError) return e.code === "P2034" || e.code === "P1008" || e.code === "P40001";
+  const code = (e as { code?: string } | null)?.code;
+  return code === "40P01" || code === "40001"; // raw pg: deadlock_detected / serialization_failure
 }
 
 export { Prisma };
