@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { PasswordStrength } from "@/components/auth/password-strength";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, PasswordInput } from "@/components/ui/form";
 import { Notice } from "@/components/ui/misc";
 
 export function ForgotForm() {
@@ -22,7 +23,7 @@ export function ForgotForm() {
     <form onSubmit={submit} noValidate className="q-rise space-y-4">
       <div><h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1><p className="mt-1.5 text-sm text-muted-fg">Enter your email and we&apos;ll send you a link.</p></div>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="Email">{(p) => <Input {...p} name="email" type="email" autoComplete="email" required />}</Field>
+      <Field label="Email">{(p) => <Input {...p} name="email" type="email" autoComplete="email" inputMode="email" required />}</Field>
       <Button type="submit" size="lg" loading={busy} className="w-full">Send reset link</Button>
       <p className="text-sm text-muted-fg"><Link className="hover:text-fg" href="/sign-in">Back to sign in</Link></p>
     </form>
@@ -32,9 +33,12 @@ export function ForgotForm() {
 export function ResetForm({ token }: { token: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [pwError, setPwError] = useState<string | undefined>(undefined);
+  const [pw, setPw] = useState("");
+  const [caps, setCaps] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const pw = String(new FormData(e.currentTarget).get("password") ?? "");
-    if (pw.length < 10) { setError("Use at least 10 characters."); return; }
+    if (pw.length < 10) { setPwError("Use at least 10 characters."); return; }
     setBusy(true); setError(null);
     const res = await authClient.resetPassword({ newPassword: pw, token });
     setBusy(false);
@@ -45,7 +49,18 @@ export function ResetForm({ token }: { token: string }) {
     <form onSubmit={submit} noValidate className="q-rise space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="New password" hint="At least 10 characters.">{(p) => <Input {...p} name="password" type="password" autoComplete="new-password" required />}</Field>
+      <Field label="New password" error={pwError} hint={pw ? <PasswordStrength pw={pw} caps={caps} /> : "At least 10 characters."}>
+        {(p) => (
+          <PasswordInput
+            {...p}
+            name="password"
+            autoComplete="new-password"
+            required
+            onCapsLock={setCaps}
+            onChange={(e) => { setPw(e.target.value); setPwError(undefined); }}
+          />
+        )}
+      </Field>
       <Button type="submit" size="lg" loading={busy} className="w-full">Save password</Button>
     </form>
   );

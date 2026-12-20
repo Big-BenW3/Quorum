@@ -1,5 +1,6 @@
 "use client";
-import { forwardRef, useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const control = "w-full rounded-md border border-input bg-card px-3 text-[15px] text-fg placeholder:text-muted-fg/70 transition-colors hover:border-muted-fg/50 focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger";
@@ -65,3 +66,30 @@ export function ChoiceCard({ name, value, checked, onChange, title, description,
     </label>
   );
 }
+
+/** Password input with a show/hide toggle; reports Caps Lock state changes if asked. */
+export const PasswordInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { onCapsLock?: (on: boolean) => void }>(function PasswordInput({ className, onCapsLock, onKeyDown, onKeyUp, ...p }, ref) {
+  const [show, setShow] = useState(false);
+  const caps = (e: KeyboardEvent<HTMLInputElement>) => onCapsLock?.(e.nativeEvent.getModifierState?.("CapsLock") ?? false);
+  return (
+    <div className="relative">
+      <Input
+        ref={ref}
+        {...p}
+        type={show ? "text" : "password"}
+        className={cn("pr-11", className)}
+        onKeyDown={(e) => { caps(e); onKeyDown?.(e); }}
+        onKeyUp={(e) => { caps(e); onKeyUp?.(e); }}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "Hide password" : "Show password"}
+        aria-pressed={show}
+        className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-fg transition-colors hover:text-fg"
+      >
+        {show ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+      </button>
+    </div>
+  );
+});

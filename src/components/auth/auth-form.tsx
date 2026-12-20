@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { PasswordStrength } from "@/components/auth/password-strength";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, PasswordInput } from "@/components/ui/form";
 import { Notice } from "@/components/ui/misc";
 
 type Mode = "sign-in" | "sign-up";
@@ -15,7 +16,19 @@ export function AuthForm({ mode, next, canReset }: { mode: Mode; next: string; c
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState(false);
+  const [showMeter, setShowMeter] = useState(false);
+  const [pw, setPw] = useState("");
+  const [caps, setCaps] = useState(false);
+  const [remember, setRemember] = useState(true);
   const up = mode === "sign-up";
+
+  const clear = (name: string) =>
+    setFields((prev) => {
+      if (!prev[name]) return prev;
+      const n = { ...prev };
+      delete n[name];
+      return n;
+    });
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -29,7 +42,7 @@ export function AuthForm({ mode, next, canReset }: { mode: Mode; next: string; c
     setFields(problems); setError(null);
     if (Object.keys(problems).length) return;
     setBusy(true);
-    const res = up ? await authClient.signUp.email({ name, email, password }) : await authClient.signIn.email({ email, password });
+    const res = up ? await authClient.signUp.email({ name, email, password }) : await authClient.signIn.email({ email, password, rememberMe: remember });
     setBusy(false);
     if (res.error) {
       setError(up ? res.error.message ?? "We couldn't create that account." : res.error.status === 429 ? res.error.message ?? "Too many attempts. Wait a few minutes." : "That email and password don't match. Check them and try again.");
@@ -48,9 +61,30 @@ export function AuthForm({ mode, next, canReset }: { mode: Mode; next: string; c
       <p className="mt-1.5 text-sm text-muted-fg">{up ? "You'll set up your organization next." : "Welcome back."}</p>
       <form onSubmit={submit} noValidate className="mt-7 space-y-4">
         {error && <Notice tone="danger">{error}</Notice>}
-        {up && <Field label="Your name" error={fields.name}>{(p) => <Input {...p} name="name" autoComplete="name" required />}</Field>}
-        <Field label="Email" error={fields.email}>{(p) => <Input {...p} name="email" type="email" autoComplete="email" inputMode="email" required />}</Field>
-        <Field label="Password" error={fields.password} hint={up ? "At least 10 characters." : undefined}>{(p) => <Input {...p} name="password" type="password" autoComplete={up ? "new-password" : "current-password"} required />}</Field>
+        {up && <Field label="Your name" error={fields.name}>{(p) => <Input {...p} name="name" autoComplete="name" required onChange={() => clear("name")} />}</Field>}
+        <Field label="Email" error={fields.email}>{(p) => <Input {...p} name="email" type="email" autoComplete="email" inputMode="email" required onChange={() => clear("email")} />}</Field>
+        <Field
+          label="Password"
+          error={fields.password}
+          hint={up ? (showMeter ? <PasswordStrength pw={pw} caps={caps} /> : "At least 10 characters.") : caps ? "Caps Lock is on" : undefined}
+        >
+          {(p) => (
+            <PasswordInput
+              {...p}
+              name="password"
+              autoComplete={up ? "new-password" : "current-password"}
+              required
+              onCapsLock={setCaps}
+              onChange={(e) => { setPw(e.target.value); setShowMeter(true); clear("password"); }}
+            />
+          )}
+        </Field>
+        {!up && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-fg">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-[var(--fg)]" />
+            Remember me on this device
+          </label>
+        )}
         <Button type="submit" size="lg" loading={busy} className="w-full">{up ? "Create account" : "Sign in"}</Button>
       </form>
       <div className="mt-6 flex items-center justify-between text-sm text-muted-fg">
