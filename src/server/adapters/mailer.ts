@@ -1,5 +1,5 @@
 import "server-only";
-import { env, isProduction } from "@/server/env";
+import { env, isProduction, tryEnv } from "@/server/env";
 import { configError, AppError } from "@/server/errors";
 import { logger } from "@/server/log";
 
@@ -10,7 +10,9 @@ import { logger } from "@/server/log";
 export type Mail = { to: string; subject: string; text: string; idempotencyKey?: string };
 
 export function mailIsConfigured() {
-  return env().MAIL_DRIVER !== "none";
+  // Public pages must render even if unrelated config is broken: no usable env ⇒ no mail.
+  const e = tryEnv();
+  return e ? e.MAIL_DRIVER !== "none" : false;
 }
 
 export async function sendMail(mail: Mail): Promise<void> {

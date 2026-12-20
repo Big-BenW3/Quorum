@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { logger } from "@/server/log";
 
 /**
  * Server-only configuration. Everything here is validated once, lazily, and fails closed:
@@ -115,9 +116,30 @@ export function env(): Env {
   return cached;
 }
 
+let envErrorLogged = false;
+
+/**
+ * Non-throwing env access for public pages that must render even when unrelated
+ * configuration is broken (e.g. a storage driver copied from dev env on a fresh
+ * deploy). Returns undefined when the configuration is invalid; the problems are
+ * logged once (variable names and reasons only, never values).
+ */
+export function tryEnv(): Env | undefined {
+  try {
+    return env();
+  } catch (e) {
+    if (!envErrorLogged) {
+      envErrorLogged = true;
+      if (e instanceof EnvError) logger.error("env.invalid", { problems: e.problems });
+    }
+    return undefined;
+  }
+}
+
 /** Test hook. */
 export function resetEnvForTests() {
   cached = undefined;
+  envErrorLogged = false;
 }
 
 export function isProduction() {
