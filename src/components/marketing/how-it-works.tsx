@@ -1,10 +1,11 @@
 "use client";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 
 const steps = [
   {
-    id: "ballot", title: "Build the ballot",
+    id: "ballot",
+    title: "Build the ballot",
     body: "Add positions and candidates, choose how many people a voter may pick, and whether abstaining is allowed. The ballot locks the moment voting is scheduled to begin.",
     panel: (
       <ul className="space-y-2 text-sm">
@@ -15,7 +16,8 @@ const steps = [
     ),
   },
   {
-    id: "voters", title: "Import your voters",
+    id: "voters",
+    title: "Import your voters",
     body: "Upload a CSV, or a PDF, Word file or photo if a document reader is set up. You review every row, fix mistakes, and decide on look-alike entries before anything is saved. The list freezes 24 hours before voting starts.",
     panel: (
       <div className="overflow-hidden rounded-lg border border-border bg-card text-sm">
@@ -26,8 +28,9 @@ const steps = [
     ),
   },
   {
-    id: "vote", title: "Open voting",
-    body: "Share one link. Voters prove they&apos;re on the list, get a single-use pass, and cast one ballot. You watch turnout, never choices, and can extend the deadline if you need to.",
+    id: "vote",
+    title: "Open voting",
+    body: "Share one link. Voters prove they're on the list, get a single-use pass, and cast one ballot. You watch turnout, never choices, and can extend the deadline if you need to.",
     panel: (
       <div className="rounded-lg border border-border bg-card p-4 text-sm">
         <div className="flex items-baseline justify-between"><span className="text-muted-fg">Turnout so far</span><span className="font-semibold">Live, admins only</span></div>
@@ -37,7 +40,8 @@ const steps = [
     ),
   },
   {
-    id: "results", title: "Share the results",
+    id: "results",
+    title: "Share the results",
     body: "Results stay hidden until you choose: live, after the vote closes, or when you publish. Once voting ends you also get turnout over time, participation by group, margins and abstentions, with a CSV or JSON report.",
     panel: (
       <div className="rounded-lg border border-border bg-card p-4 text-sm">
@@ -53,33 +57,80 @@ const steps = [
   },
 ];
 
-/** Click or arrow-key driven. Nothing here reacts to scrolling. */
 export function HowItWorks() {
   const [i, setI] = useState(0);
   const base = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onKey = (e: KeyboardEvent) => {
+  const sectionRef = useRef<HTMLDivElement>(null);
+
+  const onKey = useCallback((e: KeyboardEvent) => {
     const n = e.key === "ArrowDown" || e.key === "ArrowRight" ? (i + 1) % steps.length : e.key === "ArrowUp" || e.key === "ArrowLeft" ? (i + steps.length - 1) % steps.length : null;
     if (n === null) return;
-    e.preventDefault(); setI(n); refs.current[n]?.focus();
-  };
+    e.preventDefault();
+    setI(n);
+    refs.current[n]?.focus();
+  }, [i]);
+
+  // Scroll-driven: as the user scrolls through the tall section, the active step
+  // changes based on scroll progress. No clicking required.
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    let raf: number = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const rect = section.getBoundingClientRect();
+        const sectionH = rect.height;
+        const viewportH = window.innerHeight;
+        // Progress through the section: 0 when top enters, 1 when bottom exits
+        const progress = Math.max(0, Math.min(1, (viewportH - rect.top) / (sectionH + viewportH)));
+        const idx = Math.min(steps.length - 1, Math.floor(progress * steps.length));
+        setI((prev) => (prev !== idx ? idx : prev));
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const s = steps[i]!;
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
-      <div role="tablist" aria-orientation="vertical" aria-label="Steps" onKeyDown={onKey} className="divide-y divide-border border-y border-border">
-        {steps.map((st, idx) => (
-          <button key={st.id} ref={(el) => { refs.current[idx] = el; }} role="tab" id={`${base}-t-${idx}`} aria-selected={i === idx} aria-controls={`${base}-p`} tabIndex={i === idx ? 0 : -1} onClick={() => setI(idx)}
-            className={cn("group flex w-full gap-4 px-1 py-5 text-left transition-colors", i === idx ? "text-fg" : "text-muted-fg hover:text-fg")}>
-            <span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border text-xs font-medium tabular-nums transition-colors", i === idx ? "border-fg bg-fg text-bg" : "border-input")}>{idx + 1}</span>
-            <span className="min-w-0">
-              <span className="block text-[17px] font-medium tracking-tight">{st.title}</span>
-              {i === idx && <span className="q-fade mt-1.5 block max-w-md text-[15px] leading-6 text-muted-fg">{st.body}</span>}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div id={`${base}-p`} role="tabpanel" aria-labelledby={`${base}-t-${i}`} className="self-start rounded-xl border border-border bg-muted/50 p-5 sm:p-7">
-        <div key={s.id} className="q-fade">{s.panel}</div>
+    <div ref={sectionRef} className="relative" style={{ height: `${steps.length * 80}vh` }}>
+      <div className="sticky top-20 mx-auto max-w-6xl px-5 pb-24 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
+        <div role="tablist" aria-orientation="vertical" aria-label="Steps" onKeyDown={onKey} className="divide-y divide-border border-y border-border">
+          {steps.map((st, idx) => (
+            <button
+              key={st.id}
+              ref={(el) => { refs.current[idx] = el; }}
+              role="tab"
+              id={`${base}-t-${idx}`}
+              aria-selected={i === idx}
+              aria-controls={`${base}-p`}
+              tabIndex={i === idx ? 0 : -1}
+              onClick={() => setI(idx)}
+              className={cn(
+                "group flex w-full gap-4 px-1 py-5 text-left transition-colors duration-200",
+                i === idx ? "text-fg" : "text-muted-fg hover:text-fg",
+              )}
+            >
+              <span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border text-xs font-medium tabular-nums transition-all duration-200", i === idx ? "border-accent bg-accent text-accent-text" : "border-input")}>{idx + 1}</span>
+              <span className="min-w-0">
+                <span className="block text-[17px] font-medium tracking-tight">{st.title}</span>
+                {i === idx && <span className="q-fade mt-1.5 block max-w-md text-[15px] leading-6 text-muted-fg">{st.body}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div id={`${base}-p`} role="tabpanel" aria-labelledby={`${base}-t-${i}`} className="self-start rounded-xl border border-border bg-muted/50 p-5 sm:p-7">
+          <div key={s.id} className="q-fade">{s.panel}</div>
+        </div>
       </div>
     </div>
   );
