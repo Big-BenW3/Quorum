@@ -1,0 +1,33 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f1e3]:
+    - banner [ref=f1e4]:
+      - link "Quorum" [ref=f1e5] [cursor=pointer]:
+        - /url: /
+      - button "Switch to dark theme" [ref=f1e10]
+    - main [ref=f1e13]:
+      - generic [ref=f1e15]:
+        - heading "Create your account" [level=1] [ref=f1e16]
+        - paragraph [ref=f1e17]: You'll set up your organization next.
+        - generic [ref=f1e18]:
+          - generic [ref=f1e19]:
+            - generic [ref=f1e20]: Your name
+            - textbox "Your name" [ref=f1e22]
+          - generic [ref=f1e23]:
+            - generic [ref=f1e24]: Email
+            - textbox "Email" [ref=f1e26]
+          - generic [ref=f1e27]:
+            - generic [ref=f1e28]: Password
+            - textbox "Password" [ref=f1e30]
+            - paragraph [ref=f1e31]: At least 10 characters.
+          - button "Create account" [ref=f1e32]
+        - paragraph [ref=f1e34]:
+          - text: Already have an account?
+          - link "Sign in" [ref=f1e35] [cursor=pointer]:
+            - /url: /sign-in
+    - contentinfo [ref=f1e36]:
+      - link "Security & limits" [ref=f1e37] [cursor=pointer]:
+        - /url: /security
+  - button "Open Next.js Dev Tools" [ref=f1e43] [cursor=pointer]
+  - alert [ref=f1e47]
