@@ -12,13 +12,19 @@ export function HeroBallot() {
   const [phase, setPhase] = useState<0 | 1 | 2 | 3>(0);
 
   useEffect(() => {
-    if (phase !== 0) return;
-    const t1 = setTimeout(() => setPhase(1), 300);
-    const t2 = setTimeout(() => setPhase(2), 2400);
-    const t3 = setTimeout(() => setPhase(3), 3700);
-    const loop = setTimeout(() => setPhase(0), 7400);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(loop); };
-  }, [phase]);
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const run = () => {
+      if (cancelled) return;
+      setPhase(0);
+      timers.push(setTimeout(() => setPhase(1), 300));
+      timers.push(setTimeout(() => setPhase(2), 2400));
+      timers.push(setTimeout(() => setPhase(3), 3700));
+      timers.push(setTimeout(run, 7400));
+    };
+    run();
+    return () => { cancelled = true; timers.forEach(clearTimeout); };
+  }, []);
 
   const rows = [
     { name: "Amara Okafor", note: "Treasurer, 2 terms", selected: true },
