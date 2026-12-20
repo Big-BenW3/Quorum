@@ -65,7 +65,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             Results on your terms.
           </p>
           <p className="mt-3 max-w-md text-[15px] leading-6 text-white/75">
-            For clubs, unions and associations that want a vote everyone can trust.
+            For clubs, unions and associations. A vote everyone can trust.
           </p>
         </div>
       </aside>
@@ -78,7 +78,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
           <ThemeToggle />
         </header>
-        <main id="main" className="flex flex-1 items-start justify-center px-5 pb-16 pt-8 sm:pt-16">
+        <main id="main" className="flex flex-1 items-center justify-center px-5 py-10">
           <div className="w-full max-w-sm">{children}</div>
         </main>
         <footer className="px-5 pb-6 text-center text-sm text-muted-fg">
